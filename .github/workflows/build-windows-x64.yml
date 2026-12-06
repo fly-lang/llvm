@@ -59,6 +59,9 @@ jobs:
           # unless pinned OFF — pin them ALL so the shipped lldb is fully
           # self-contained (no pythonXY.dll / libedit / curses on user machines).
           # LLDB_ENABLE_LIBXML2 is distinct from LLVM_ENABLE_LIBXML2: pin both.
+          # COMPILER_RT_BUILD_PROFILE_ROCM=OFF: clang_rt.profile_rocm (new in 23, the
+          # host side of HIP/ROCm device PGO) does not compile with MSVC in 23.1.7
+          # (__builtin_memset, __atomic_fetch_add); Fly does not use it.
           cmake $GITHUB_WORKSPACE/src/llvm \
             -G "Ninja" \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
@@ -69,6 +72,7 @@ jobs:
             -DLLVM_INCLUDE_BENCHMARKS=OFF \
             -DLLVM_PARALLEL_LINK_JOBS=1 \
             -DLLVM_ENABLE_LIBXML2=OFF \
+            -DCOMPILER_RT_BUILD_PROFILE_ROCM=OFF \
             -DCLANG_ENABLE_OBJC_REWRITER=OFF \
             -DCLANG_ENABLE_STATIC_ANALYZER=OFF \
             -DCLANG_BUILD_TOOLS=OFF \
