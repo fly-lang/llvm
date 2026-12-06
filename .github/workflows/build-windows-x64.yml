@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  VERSION: 22.1.8
+  VERSION: 23.1.7
   BUILD_DIR: build
   BUILD_TYPE: Release
   INSTALL_PATH: ${{github.workspace}}/install/llvm
@@ -79,6 +79,7 @@ jobs:
             -DLLDB_ENABLE_LIBEDIT=OFF \
             -DLLDB_ENABLE_LZMA=OFF \
             -DLLDB_ENABLE_LIBXML2=OFF \
+            -DLLDB_ENABLE_TREESITTER=OFF \
             -DLLDB_INCLUDE_TESTS=OFF
           cmake --build . --target install
 

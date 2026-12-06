@@ -1,6 +1,6 @@
 # Fly LLVM toolchains
 
-Prebuilt LLVM 20 packages for the [Fly](https://github.com/fly-lang/fly) bootstrap:
+Prebuilt LLVM packages for the [Fly](https://github.com/fly-lang/fly) bootstrap:
 `libLLVM` (shared), `lld`, `compiler-rt`, `lldb`/`lldb-dap` and the headers, built
 with the options Fly needs (no libxml2, no Python, no curses — a package that runs on
 any machine of its platform without extra libraries).
@@ -19,9 +19,9 @@ their LLVM from its releases.
 ## Branches
 
 - **`main`** — the workflows for the next LLVM version (`VERSION` in each workflow):
-  now **22.1.8**, the last point release of the 22 series.
+  now **23.1.7**.
 - **`release/<version>`** — the workflows exactly as they built that version's
-  releases, kept to rebuild or inspect them: `release/20.1.8`.
+  releases, kept to rebuild or inspect them: `release/20.1.8`, `release/22.1.8`.
 
 ## Releases
 
@@ -30,8 +30,11 @@ their LLVM from its releases.
 | `v20.1.8-linux-x86_64` | `llvm-20.1.8-x86_64-linux-gnu.tar.gz` | Linux x86_64 |
 | `v20.1.8-win-x64` | `llvm-20.1.8-win-x64.zip` | Windows x64 |
 | `v20.1.8-macos-aarch64` | `llvm-20.1.8-aarch64-apple-darwin.tar.gz` | macOS arm64 (Apple Silicon), macOS 13+ |
+| `v22.1.8-linux-x86_64` | `llvm-22.1.8-x86_64-linux-gnu.tar.gz` | Linux x86_64 |
+| `v22.1.8-win-x64` | `llvm-22.1.8-win-x64.zip` | Windows x64 |
+| `v22.1.8-macos-aarch64` | `llvm-22.1.8-aarch64-apple-darwin.tar.gz` | macOS arm64 (Apple Silicon), macOS 13+ |
 
-22.1.8 releases follow the same names (`v22.1.8-<platform>`) once the `main` workflows
+23.1.7 releases follow the same names (`v23.1.7-<platform>`) once the `main` workflows
 are run.
 
 The 20.1.8 Linux and Windows packages were built in the fork (same sources as the
