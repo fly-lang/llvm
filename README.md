@@ -30,6 +30,7 @@ their LLVM from its releases.
 | `v20.1.8-linux-x86_64` | `llvm-20.1.8-x86_64-linux-gnu.tar.gz` | Linux x86_64 |
 | `v20.1.8-win-x64` | `llvm-20.1.8-win-x64.zip` | Windows x64 |
 | `v20.1.8-macos-aarch64` | `llvm-20.1.8-aarch64-apple-darwin.tar.gz` | macOS arm64 (Apple Silicon), macOS 13+ |
+| `v22.1.8-linux-aarch64` | `llvm-22.1.8-aarch64-linux-gnu.tar.gz` | Linux aarch64 (arm64), glibc 2.35+ — built on this branch after `main` moved on, for Fly 0.24 |
 
 22.1.8 releases follow the same names (`v22.1.8-<platform>`) once the `main` workflows
 are run.
