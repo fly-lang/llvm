@@ -59,6 +59,11 @@ jobs:
           # unless pinned OFF — pin them ALL so the shipped lldb is fully
           # self-contained (no python/libedit/curses on user machines).
           # LLDB_ENABLE_LIBXML2 is distinct from LLVM_ENABLE_LIBXML2: pin both.
+          # -mbranch-protection=standard (BTI landing pads, PAC on non-leaf
+          # functions with the A key) for C, C++ and assembly: the compiler-rt
+          # builtins are linked into every Fly program, and the linker keeps the
+          # BTI/PAC property of a program only when every input has it
+          # (fly-lang/fly#551); libLLVM, lld and lldb get the same protection.
           cmake $GITHUB_WORKSPACE/src/llvm \
             -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
@@ -80,7 +85,10 @@ jobs:
             -DLLDB_ENABLE_LIBEDIT=OFF \
             -DLLDB_ENABLE_LZMA=OFF \
             -DLLDB_ENABLE_LIBXML2=OFF \
-            -DLLDB_INCLUDE_TESTS=OFF
+            -DLLDB_INCLUDE_TESTS=OFF \
+            -DCMAKE_C_FLAGS=-mbranch-protection=standard \
+            -DCMAKE_CXX_FLAGS=-mbranch-protection=standard \
+            -DCMAKE_ASM_FLAGS=-mbranch-protection=standard
           cmake --build . --config $BUILD_TYPE --target install
 
       # The package must run on any aarch64 Linux with glibc: no library the runner
@@ -92,6 +100,16 @@ jobs:
                 | grep -E 'python|libedit|curses|tinfo|xml2|lzma|lua' || true)
           if [ -n "$bad" ]; then echo "non-system dependencies:"; echo "$bad"; exit 1; fi
           readelf -d $INSTALL_PATH/lib/libLLVM.so | grep NEEDED
+
+      # Every object of the compiler-rt builtins carries the GNU property of BTI
+      # and PAC: one without it would drop the property from every Fly program.
+      - name: Check BTI and PAC in the builtins
+        run: |
+          rt=$(find $INSTALL_PATH/lib/clang -name libclang_rt.builtins.a | head -1)
+          members=$(readelf -nW "$rt" | grep -c '^File:')
+          marked=$(readelf -nW "$rt" | grep -c 'AArch64 feature: BTI, PAC')
+          echo "$rt: $marked of $members objects carry BTI, PAC"
+          if [ "$members" -eq 0 ] || [ "$marked" -ne "$members" ]; then exit 1; fi
 
       - name: Package
         run: |
