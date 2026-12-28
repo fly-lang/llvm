@@ -129,6 +129,18 @@ jobs:
             -DCMAKE_CXX_FLAGS=-mbranch-protection=standard \
             -DCMAKE_ASM_FLAGS=-mbranch-protection=standard
           cmake --build build-builtins --config $BUILD_TYPE
+          # The memory routines of the SME ABI (__arm_sc_memcpy, __arm_sc_memmove, __arm_sc_memset,
+          # __arm_sc_memchr) are two assembly files that leave the GNU property out: one of them
+          # in a program would drop BTI from the whole program. LLVM's sources stay as they are;
+          # the two are assembled once more with -mmark-bti-property, which writes the property.
+          # They have no BTI instruction at their entry, so they can only be called directly,
+          # which is what the compiler does.
+          for f in sme-libc-opt-memset-memchr sme-libc-opt-memcpy-memmove; do
+            cmd=$(ninja -C build-builtins -t commands | grep -- "-o [^ ]*$f\.S\.o " | head -1)
+            [ -n "$cmd" ] || { echo "error: no command builds $f"; exit 1; }
+            (cd build-builtins && eval "$cmd -mmark-bti-property")
+          done
+          cmake --build build-builtins --config $BUILD_TYPE
           new=$(find build-builtins -name 'libclang_rt.builtins*.a' | head -1)
           old=$(find $INSTALL_PATH/lib/clang -name libclang_rt.builtins.a | head -1)
           echo "new: $new  old: $old"
@@ -161,17 +173,25 @@ jobs:
 
       # Every object of the compiler-rt builtins carries the GNU property of BTI
       # and PAC: one without it would drop the property from every Fly program.
+      # The two memory routines of the SME ABI carry BTI alone (see the build step).
       - name: Check BTI and PAC in the builtins
         run: |
           rt=$(find $INSTALL_PATH/lib/clang -name libclang_rt.builtins.a | head -1)
-          members=$(readelf -nW "$rt" | grep -c '^File:')
-          marked=$(readelf -nW "$rt" | grep -c 'AArch64 feature: BTI, PAC')
-          echo "$rt: $marked of $members objects carry BTI, PAC"
-          # the objects without it, by name
-          readelf -nW "$rt" | awk '/^File:/ {if (f != "" && !ok) print "without BTI, PAC: " f; f=$0; ok=0} /AArch64 feature: BTI, PAC/ {ok=1} END {if (f != "" && !ok) print "without BTI, PAC: " f}'
-          if [ "$members" -eq 0 ]; then exit 1; fi
+          readelf -nW "$rt" | awk '
+            function close_one() {
+              if (f == "") return
+              n++
+              if (full) return
+              if (bti && f ~ /sme-libc-opt-(memset-memchr|memcpy-memmove)\.S\.o/) { print "BTI alone: " f; return }
+              print "without BTI, PAC: " f; bad++
+            }
+            /^File:/ { close_one(); f = $0; full = 0; bti = 0 }
+            /AArch64 feature: BTI, PAC/ { full = 1 }
+            /AArch64 feature: BTI/ { bti = 1 }
+            END { close_one(); print n " objects, " bad + 0 " without the property"; print bad + 0 > "bti.bad"; print n + 0 > "bti.all" }'
+          if [ "$(cat bti.all)" -eq 0 ]; then exit 1; fi
           # a trial run goes on, to show the rest; a release needs every object marked
-          if [ "$marked" -ne "$members" ] && [ "${{ inputs.publish }}" = "true" ]; then exit 1; fi
+          if [ "$(cat bti.bad)" -ne 0 ] && [ "${{ inputs.publish }}" = "true" ]; then exit 1; fi
 
       - name: Package
         run: |
