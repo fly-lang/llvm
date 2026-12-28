@@ -140,8 +140,9 @@ jobs:
             [ -n "$cmd" ] || { echo "error: no command builds $f"; exit 1; }
             (cd build-builtins && eval "$cmd -mmark-bti-property")
           done
-          cmake --build build-builtins --config $BUILD_TYPE
+          # put in the archive by hand: a second build would assemble the two again, without it
           new=$(find build-builtins -name 'libclang_rt.builtins*.a' | head -1)
+          ar r "$new" $(find build-builtins -name 'sme-libc-opt-*.S.o')
           old=$(find $INSTALL_PATH/lib/clang -name libclang_rt.builtins.a | head -1)
           echo "new: $new  old: $old"
           [ -n "$new" ] && [ -n "$old" ]
