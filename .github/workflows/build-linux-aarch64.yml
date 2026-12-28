@@ -4,9 +4,17 @@ on:
   # By hand only: every release is pinned by SHA-256 downstream (the Fly seed and
   # the self-host stage0 scripts), so nothing may rebuild one by accident.
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (off: the archive is only kept as an artifact of the run)"
+        type: boolean
+        default: false
 
 env:
   VERSION: 22.1.8
+  # The second archive of this version: the first, v22.1.8-linux-aarch64, is pinned by Fly 0.24.0
+  # and stays as it is. This one adds the SME routines to the compiler-rt builtins.
+  TAG: v22.1.8-linux-aarch64-r2
   BUILD_DIR: build
   BUILD_TYPE: Release
   INSTALL_PATH: ${{github.workspace}}/install/llvm
@@ -28,8 +36,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "v${VERSION}-linux-aarch64" -R "${{ github.repository }}" > /dev/null 2>&1; then
-            echo "error: release v${VERSION}-linux-aarch64 already exists: it is pinned downstream, publish a new version instead"
+          if gh release view "$TAG" -R "${{ github.repository }}" > /dev/null 2>&1; then
+            echo "error: release $TAG already exists: it is pinned downstream, publish a new version instead"
             exit 1
           fi
 
@@ -91,6 +99,51 @@ jobs:
             -DCMAKE_ASM_FLAGS=-mbranch-protection=standard
           cmake --build . --config $BUILD_TYPE --target install
 
+      # The builtins once more, by the clang just built. compiler-rt adds the routines of the SME
+      # ABI (__arm_sme_state, __arm_tpidr2_save, __arm_tpidr2_restore, __arm_za_disable), which
+      # the compiler calls in every function that uses the ZA register, only when the compiler
+      # that builds it knows SME: the gcc 11 of this image does not, and the routines were left
+      # out without a word. Only the driver is linked on top of the libraries already built; it
+      # is not installed.
+      - name: Build the builtins with the clang just built
+        run: |
+          cd $BUILD_DIR
+          cmake -DCLANG_BUILD_TOOLS=ON .
+          cmake --build . --config $BUILD_TYPE --target clang
+          cd ..
+          CLANG=$PWD/$BUILD_DIR/bin/clang
+          $CLANG --version
+          cmake -S src/compiler-rt/lib/builtins -B build-builtins -G Ninja \
+            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
+            -DCMAKE_C_COMPILER=$CLANG \
+            -DCMAKE_ASM_COMPILER=$CLANG \
+            -DCMAKE_C_COMPILER_TARGET=aarch64-unknown-linux-gnu \
+            -DCMAKE_ASM_COMPILER_TARGET=aarch64-unknown-linux-gnu \
+            -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON \
+            -DLLVM_CMAKE_DIR=$PWD/$BUILD_DIR/lib/cmake/llvm \
+            -DCMAKE_C_FLAGS=-mbranch-protection=standard \
+            -DCMAKE_ASM_FLAGS=-mbranch-protection=standard
+          cmake --build build-builtins --config $BUILD_TYPE
+          new=$(find build-builtins -name 'libclang_rt.builtins*.a' | head -1)
+          old=$(find $INSTALL_PATH/lib/clang -name libclang_rt.builtins.a | head -1)
+          echo "new: $new  old: $old"
+          [ -n "$new" ] && [ -n "$old" ]
+          echo "before: $(nm --defined-only "$old" | grep -c ' T ') functions, after: $(nm --defined-only "$new" | grep -c ' T ')"
+          # nothing the first archive had may be missing from the second
+          nm --defined-only "$old" | awk '$2 ~ /^[TDBR]$/ {print $3}' | sort -u > old.syms
+          nm --defined-only "$new" | awk '$2 ~ /^[TDBR]$/ {print $3}' | sort -u > new.syms
+          lost=$(comm -23 old.syms new.syms)
+          if [ -n "$lost" ]; then echo "missing from the new builtins:"; echo "$lost"; exit 1; fi
+          cp "$new" "$old"
+
+      - name: Check the SME routines in the builtins
+        run: |
+          rt=$(find $INSTALL_PATH/lib/clang -name libclang_rt.builtins.a | head -1)
+          for f in __arm_sme_state __arm_tpidr2_save __arm_tpidr2_restore __arm_za_disable; do
+            nm --defined-only "$rt" | grep -q " T $f\$" || { echo "error: $f is not in $rt"; exit 1; }
+            echo "$f: there"
+          done
+
       # The package must run on any aarch64 Linux with glibc: no library the runner
       # image happened to have (Python, libedit, curses, libxml2, lzma, Lua).
       - name: Check the dependencies
@@ -116,13 +169,22 @@ jobs:
           cd $INSTALL_PATH/..
           tar -czvf ${{github.workspace}}/llvm-${{env.VERSION}}-aarch64-linux-gnu.tar.gz *
 
+      - name: Keep the archive of a trial run
+        if: ${{ !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: llvm-${{env.VERSION}}-aarch64-linux-gnu
+          path: llvm-${{env.VERSION}}-aarch64-linux-gnu.tar.gz
+          retention-days: 7
+
       - name: Release
+        if: ${{ inputs.publish }}
         uses: softprops/action-gh-release@v2
         with:
           draft: false
           prerelease: false
-          name: LLVM ${{env.VERSION}} Linux aarch64 Release
-          tag_name: v${{env.VERSION}}-linux-aarch64
+          name: LLVM ${{env.VERSION}} Linux aarch64 Release, with the SME routines
+          tag_name: ${{env.TAG}}
           files: llvm-${{env.VERSION}}-aarch64-linux-gnu.tar.gz
         env:
           GITHUB_TOKEN: ${{ github.token }}
