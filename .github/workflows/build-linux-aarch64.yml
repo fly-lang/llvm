@@ -162,7 +162,11 @@ jobs:
           members=$(readelf -nW "$rt" | grep -c '^File:')
           marked=$(readelf -nW "$rt" | grep -c 'AArch64 feature: BTI, PAC')
           echo "$rt: $marked of $members objects carry BTI, PAC"
-          if [ "$members" -eq 0 ] || [ "$marked" -ne "$members" ]; then exit 1; fi
+          # the objects without it, by name
+          readelf -nW "$rt" | awk '/^File:/ {if (f != "" && !ok) print "without BTI, PAC: " f; f=$0; ok=0} /AArch64 feature: BTI, PAC/ {ok=1} END {if (f != "" && !ok) print "without BTI, PAC: " f}'
+          if [ "$members" -eq 0 ]; then exit 1; fi
+          # a trial run goes on, to show the rest; a release needs every object marked
+          if [ "$marked" -ne "$members" ] && [ "${{ inputs.publish }}" = "true" ]; then exit 1; fi
 
       - name: Package
         run: |
