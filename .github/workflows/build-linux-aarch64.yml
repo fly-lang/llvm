@@ -112,16 +112,21 @@ jobs:
           cmake --build . --config $BUILD_TYPE --target clang
           cd ..
           CLANG=$PWD/$BUILD_DIR/bin/clang
+          # emupac.cpp is C++: without a clang++ CMake takes the g++ of the image, and no flag.
+          [ -e $CLANG++ ] || ln -s clang $CLANG++
           $CLANG --version
           cmake -S src/compiler-rt/lib/builtins -B build-builtins -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
             -DCMAKE_C_COMPILER=$CLANG \
+            -DCMAKE_CXX_COMPILER=$CLANG++ \
             -DCMAKE_ASM_COMPILER=$CLANG \
             -DCMAKE_C_COMPILER_TARGET=aarch64-unknown-linux-gnu \
+            -DCMAKE_CXX_COMPILER_TARGET=aarch64-unknown-linux-gnu \
             -DCMAKE_ASM_COMPILER_TARGET=aarch64-unknown-linux-gnu \
             -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON \
             -DLLVM_CMAKE_DIR=$PWD/$BUILD_DIR/lib/cmake/llvm \
             -DCMAKE_C_FLAGS=-mbranch-protection=standard \
+            -DCMAKE_CXX_FLAGS=-mbranch-protection=standard \
             -DCMAKE_ASM_FLAGS=-mbranch-protection=standard
           cmake --build build-builtins --config $BUILD_TYPE
           new=$(find build-builtins -name 'libclang_rt.builtins*.a' | head -1)
